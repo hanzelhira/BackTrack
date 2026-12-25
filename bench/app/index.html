@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bench Shop</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; }
+  .product, .row { display: flex; justify-content: space-between; align-items: center; margin: .5rem 0; }
+  button { padding: .4rem .8rem; }
+  #banner { display: none; background: #c62828; color: #fff; padding: .6rem; margin: 1rem 0; border-radius: 4px; }
+  #coupon-msg { color: #2e7d32; min-height: 1.2em; }
+  #total { font-weight: bold; font-size: 1.2rem; }
+  #done { display: none; color: #2e7d32; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Bench Shop</h1>
+<p>Test store. No real orders, no real data.</p>
+
+<div id="banner" role="alert">Something went wrong applying your coupon.</div>
+
+<h2>Products</h2>
+<div class="product"><span>Mug — $12.00</span><button data-id="mug">Add Mug to cart</button></div>
+<div class="product"><span>T-shirt — $20.00</span><button data-id="shirt">Add T-shirt to cart</button></div>
+<div class="product"><span>Sticker — $3.00</span><button data-id="sticker">Add Sticker to cart</button></div>
+
+<h2>Cart</h2>
+<ul id="cart-items"><li>Cart is empty</li></ul>
+
+<div class="row">
+  <input id="coupon" placeholder="Coupon code" aria-label="Coupon code">
+  <button id="apply">Apply coupon</button>
+</div>
+<div id="coupon-msg"></div>
+
+<div class="row"><span>Total</span><span id="total">$0.00</span></div>
+<button id="checkout">Checkout</button>
+<p id="done">Order placed (test).</p>
+
+<script>
+// Seeded bugs, switched on by ?bug=banner | total | race. Ground truth: bench/bugs.yaml
+const BUG = new URLSearchParams(location.search).get("bug");
+const PRICES = { mug: 1200, shirt: 2000, sticker: 300 }; // cents
+const NAMES = { mug: "Mug", shirt: "T-shirt", sticker: "Sticker" };
+const COUPONS = { SAVE10: 0.10 };
+
+const state = { cart: {}, discount: 0 };
+const $ = (id) => document.getElementById(id);
+const money = (c) => "$" + (c / 100).toFixed(2);
+
+function subtotal() {
+  return Object.entries(state.cart).reduce((s, [id, n]) => s + PRICES[id] * n, 0);
+}
+function total() {
+  let t = subtotal() * (1 - state.discount);
+  if (BUG === "total" && state.discount) t = t * (1 - state.discount); // bug: discount applied twice
+  return Math.round(t);
+}
+function render() {
+  const ids = Object.keys(state.cart);
+  $("cart-items").innerHTML = ids.length
+    ? ids.map((id) => `<li>${NAMES[id]} × ${state.cart[id]}</li>`).join("")
+    : "<li>Cart is empty</li>";
+  $("total").textContent = money(total());
+}
+
+document.querySelectorAll("[data-id]").forEach((b) =>
+  b.addEventListener("click", () => {
+    const id = b.dataset.id;
+    state.cart[id] = (state.cart[id] || 0) + 1;
+    render();
+  })
+);
+
+$("apply").addEventListener("click", () => {
+  const code = $("coupon").value.trim().toUpperCase();
+  $("banner").style.display = "none";
+  if (!COUPONS[code]) { $("coupon-msg").textContent = "Invalid coupon"; return; }
+  $("coupon-msg").textContent = `Coupon ${code} applied: 10% off`;
+
+  if (BUG === "race" && Math.random() < 0.3) {
+    // bug: discount lands late and nothing re-renders, so the total shown is stale
+    setTimeout(() => { state.discount = COUPONS[code]; }, 50);
+    return;
+  }
+  state.discount = COUPONS[code];
+  render();
+  if (BUG === "banner") $("banner").style.display = "block"; // bug: error shown on success
+});
+
+$("checkout").addEventListener("click", () => { $("done").style.display = "block"; });
+
+render();
+</script>
+</body>
+</html>

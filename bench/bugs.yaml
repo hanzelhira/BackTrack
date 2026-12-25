@@ -1,0 +1,38 @@
+# Ground truth for the seeded bugs in bench/app.
+# Every later step is scored against this file.
+# Shared steps: add Mug ($12) + T-shirt ($20) → subtotal $32.00, then apply SAVE10.
+
+bugs:
+  - id: banner
+    url_param: "?bug=banner"
+    steps:
+      - Add Mug to cart
+      - Add T-shirt to cart
+      - Type SAVE10 in the coupon box
+      - Click Apply coupon
+    expected: Coupon applied, total $28.80, no error banner
+    actual: Total $28.80, but a red "Something went wrong applying your coupon." banner appears
+    rate: 1.0
+
+  - id: total
+    url_param: "?bug=total"
+    steps:
+      - Add Mug to cart
+      - Add T-shirt to cart
+      - Type SAVE10 in the coupon box
+      - Click Apply coupon
+    expected: Total $28.80
+    actual: Total $25.92 (10% discount applied twice)
+    rate: 1.0
+
+  - id: race
+    url_param: "?bug=race"
+    steps:
+      - Add Mug to cart
+      - Add T-shirt to cart
+      - Type SAVE10 in the coupon box
+      - Click Apply coupon
+    expected: Total $28.80
+    actual: Says "Coupon SAVE10 applied" but total still shows $32.00
+    rate: 0.3
+    note: Random per click. A later cart change re-renders and hides it.
