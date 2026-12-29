@@ -1,0 +1,30 @@
+# Build where the bug was reported. --url overrides it.
+url: https://hanzelhira.github.io/BackTrack/
+# A build known to work. The bug check must not fire there.
+control_url: https://hanzelhira.github.io/BackTrack/
+platform: web # web, ios or android; the last two need app_id or bundle_id and are untested
+
+models:
+  driver: anthropic/claude-sonnet-5-5 # operates the app, never judges
+  investigator: anthropic/claude-sonnet-5-5 # reads the report, writes the bug check
+
+budget:
+  sessions: 40 # hard cap for one command; for bench, for each report
+  parallel: 3
+  attempts: 3 # times the driver may try
+  max_turns: 20
+  confirm_runs: 5
+  flaky_runs: 20 # keep replaying up to here when the bug shows only sometimes
+  minutes: 45
+  hash_tolerance: 0.15 # share of screen-hash bits that may differ from the recording
+
+# Everything a report may ask us to do. Steps that match nothing here are not run.
+flows:
+  - id: add_to_cart
+    description: Add a Mug ($12), T-shirt ($20) or Sticker ($3) to the cart
+  - id: apply_coupon
+    description: Type a code in the coupon box and click Apply coupon. SAVE10 is a valid 10% test code
+  - id: view_cart
+    description: Look at the cart items and total
+  - id: checkout
+    description: Click Checkout, a test button that charges nothing

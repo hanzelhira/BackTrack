@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "name": "banner",
+  "url": "https://hanzelhira.github.io/BackTrack/?bug=banner",
+  "platform": "web",
+  "actions": [
+    {
+      "kind": "tap",
+      "target": "Add Mug to cart button"
+    },
+    {
+      "kind": "tap",
+      "target": "Add T-shirt to cart button"
+    },
+    {
+      "kind": "type",
+      "target": "Coupon code field",
+      "text": "SAVE10"
+    },
+    {
+      "kind": "tap",
+      "target": "Apply coupon button"
+    }
+  ],
+  "check": {
+    "reached": "The text \"Coupon SAVE10 applied\" is visible",
+    "primary": "A red banner saying \"Something went wrong applying your coupon.\" is visible",
+    "counter": "No banner saying \"Something went wrong applying your coupon.\" is visible"
+  }
+}
