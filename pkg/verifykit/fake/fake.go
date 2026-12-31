@@ -25,6 +25,8 @@ type Shop struct {
 	Script [][]record.Action // what the "driver" does on its 1st, 2nd... Drive; the last one repeats
 	Rename map[string]string // old button label -> new label, to test divergence
 	Rand   func() float64    // for ?bug=race; defaults to a fixed seed
+	// OnScreen, if set, gets the text on screen when a session opens (nil action) and after each action.
+	OnScreen func(session int, url string, a *record.Action, lines []string)
 
 	mu             sync.Mutex
 	drives         int
@@ -45,12 +47,15 @@ func (s *Shop) Open(ctx context.Context, raw string) (session.Device, error) {
 		s.Rand = rand.New(rand.NewSource(1)).Float64
 	}
 	s.Opened++
-	return &device{shop: s, id: s.Opened, bug: u.Query().Get("bug"), cart: map[string]int{}}, nil
+	d := &device{shop: s, id: s.Opened, url: raw, bug: u.Query().Get("bug"), cart: map[string]int{}}
+	d.show(nil)
+	return d, nil
 }
 
 type device struct {
 	shop                 *Shop
 	id                   int
+	url                  string
 	bug                  string
 	cart                 map[string]int
 	coupon, msg          string
@@ -138,7 +143,21 @@ func (d *device) find(target string) (string, error) {
 	return "", fmt.Errorf("%w: %q", session.ErrNotFound, target)
 }
 
+func (d *device) show(a *record.Action) {
+	if d.shop.OnScreen != nil {
+		d.shop.OnScreen(d.id, d.url, a, d.lines())
+	}
+}
+
 func (d *device) Do(ctx context.Context, a record.Action) error {
+	err := d.do(ctx, a)
+	if err == nil {
+		d.show(&a)
+	}
+	return err
+}
+
+func (d *device) do(ctx context.Context, a record.Action) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

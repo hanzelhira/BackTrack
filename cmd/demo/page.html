@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>BackTrack run viewer</title>
+<meta name="claude:search" content="A player for BackTrack test runs. Pick one of three shop bugs, press play, and watch each session tap through a small shop screen while the list of steps shrinks to the few that matter. A bar chart shows every session, its length and its verdict. Also: bug repro replay, delta debugging visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--dim:light-dark(#5c5855,#b3a7a2);--line:light-dark(#d9d5d2,#3d3330);--soft:light-dark(#f4f1ef,#1f1714);--hit:light-dark(#e63a0c,#ff5a2e);--onhit:light-dark(#fff,#120d0b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:1160px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:22px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:36px}h2{font-size:25px}p{margin:0}
+small,.dim{font-size:14px;color:var(--dim)}
+button{font:600 15px/1.2 inherit;font-family:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#play{background:var(--hit);color:var(--onhit);border-color:var(--hit);min-width:112px}
+#bars{display:flex;align-items:flex-end;gap:14px;margin-top:22px;overflow-x:auto;padding:4px 4px 6px}
+.grp{flex:var(--n) 1 0;min-width:max(calc(var(--n)*13px),62px)}
+.grp>div{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:2px solid var(--ink)}
+.grp>span{display:block;font-size:14px;padding-top:4px;white-space:nowrap}
+.bar{flex:1 1 0;max-width:34px;height:100%;min-height:0;padding:0;border:0;border-radius:0;display:flex;align-items:flex-end;opacity:.4}
+.bar i{display:block;width:100%;height:var(--h);border:2px solid var(--c);background:var(--f)}
+.reproduced{--c:var(--hit);--f:var(--hit)}.clean{--c:var(--ink);--f:var(--ink)}.inconclusive{--c:var(--dim);--f:transparent}
+.bar.past,.bar:hover{opacity:1}.bar.now{opacity:1;outline:3px solid var(--ink);outline-offset:1px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim);margin:6px 0 16px}
+.key i{display:inline-block;width:12px;height:12px;border:2px solid var(--c);background:var(--f);margin-right:6px;vertical-align:-1px}
+#stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:18px;align-items:start}
+#say{min-height:78px;margin-top:18px}#say p{max-width:68ch}
+#shop{background:#fff;color:#111;color-scheme:light;border:1px solid var(--line);border-radius:10px;overflow:hidden;font:15px/1.4 system-ui,sans-serif}
+#shop .url{background:#ebe7e4;color:#4a4643;font-size:13px;padding:7px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shop .in{padding:14px 18px 18px}#shop b.t{font-size:21px}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:7px 0}
+.ctl{border:1px solid #8a8582;border-radius:4px;padding:5px 9px;background:#f3f1ef;font-size:14px}
+.box{background:#fff;flex:1;min-height:33px}.box.none{color:#77716d}
+.hot{box-shadow:0 0 0 4px #111;background:#ffe08a!important}
+.err{background:#c62828;color:#fff;padding:8px 10px;border-radius:4px;margin:8px 0}
+.cart{min-height:44px;margin:8px 0;padding-top:6px;border-top:1px solid #ddd}.ok{color:#2e7d32;min-height:21px;font-size:14px}
+.tot{font-size:20px;font-weight:700}.mark{outline:3px solid #e63a0c;outline-offset:4px}
+#verdict{margin-top:12px;padding:12px 14px;border:2px solid var(--c,var(--line));background:var(--f,transparent);border-radius:6px;min-height:52px;font-weight:600}
+#verdict.reproduced{color:var(--onhit)}#verdict.clean{color:var(--bg)}
+ol{list-style:none;margin:10px 0 0;padding:0}
+#acts li{display:flex;gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)}
+#acts li::before{content:"";flex:none;width:10px;height:10px;margin-top:7px;border:2px solid var(--dim);border-radius:50%}
+#acts .did::before{background:var(--ink);border-color:var(--ink)}
+#acts .on{background:var(--soft);font-weight:600}#acts .on::before{background:var(--hit);border-color:var(--hit)}
+#acts .cut{color:var(--dim);text-decoration:line-through}#acts .cut::before{visibility:hidden}
+#out{background:var(--soft);margin-top:36px;padding:32px 0 40px}
+#out main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 40px}
+#res ol{list-style:decimal;padding-left:22px}#res li{padding:4px 0;font-size:18px}
+.big{font:800 52px/1 "Sofia Sans Condensed","Arial Narrow",sans-serif;color:var(--hit);display:block}
+pre{white-space:pre-wrap;font:15px/1.5 inherit;font-family:inherit;margin:10px 0 0}
+@media(max-width:640px){#stage,#out main{grid-template-columns:minmax(0,1fr)}h1{font-size:32px}}
+</style></head><body>
+<header><div><h1>BackTrack run viewer</h1><small>Real pipeline, simulated shop. The AI driver, report reader and judge are scripted.</small></div>
+<div class="row" id="bugs" role="group" aria-label="Bug"></div></header>
+<main>
+<div id="bars" role="group" aria-label="Sessions"></div>
+<div class="key"><span>One bar is one session, and its height is the number of actions.</span><span class="reproduced"><i></i>Bug seen</span><span class="clean"><i></i>No bug</span><span class="inconclusive"><i></i>Never got there</span></div>
+<div class="row"><button id="play">Play run</button><button id="prev">Back</button><button id="next">Next session</button><span class="row" id="speeds" role="group" aria-label="Speed"></span></div>
+<div id="say" aria-live="off"><h2 id="head"></h2><p id="why"></p></div>
+<div id="stage"><div><div id="shop"></div><div id="verdict"></div></div><div><h2>Actions</h2><ol id="acts"></ol></div></div>
+</main>
+<section id="out"><main><div id="res"></div><div><h2>Where it started</h2><pre id="rep"></pre></div></main></section>
+<script>
+{
+const RUNS=/*RUNS*/[];
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const NAMES={total:'Wrong total',banner:'Error banner',race:'Random stale total'};
+const PH={attempt:'Attempt',confirm:'Confirm',control:'Control',minimize:'Shorten',final:'Confirm again'};
+const VER={reproduced:'Bug seen',clean:'No bug: the shop behaved',inconclusive:'Never got there, so this says nothing about the bug'};
+const SPEED={'1×':620,'3×':210,'10×':60};
+let run=RUNS[0],si=1,step=99,playing=false,fresh=true,speed='3×',timer;
+const say=a=>a.kind==='type'?`Type “${a.text}” in ${a.target}`:a.kind==='swipe'?`Scroll ${a.direction==='up'?'down':a.direction}`:`Tap ${a.target}`;
+const same=(a,b)=>say(a)===say(b);
+const full=()=>run.sessions.find(s=>s.phase==='confirm').actions;
+const cur=()=>run.sessions[si];
+
+function words(s){
+  const group=run.sessions.filter(x=>x.phase===s.phase),k=group.indexOf(s)+1,n=s.actions.length;
+  if(s.phase==='attempt')return[`Attempt ${k}`,s.outcome==='inconclusive'?'The driver tries the reported steps but stops before the coupon.':s.outcome==='clean'?'The driver reaches the right screen, but the bug does not show this time.':'The driver tries again, with a typo and some pointless scrolling. Every action is recorded.'];
+  if(s.phase==='confirm')return[`Replay ${k} of ${group.length}`,k>5?'Five replays were not enough to decide, so it keeps going.':'The recording runs again on a fresh session, with no driver.'];
+  if(s.phase==='control')return['Control on the healthy shop','The same actions on a working build. If the check saw a bug here, it could not be trusted.'];
+  if(s.phase==='final')return[`Replay ${k} of ${group.length}, short version`,`The ${n}-action version has to prove itself too.`];
+  const tries=group.filter(x=>x.cut===s.cut),t=tries.indexOf(s)+1,won=tries.some(x=>x.outcome==='reproduced');
+  return[`Try ${n} of ${full().length} actions${tries.length>1?`, run ${t} of ${tries.length}`:''}`,won?(s.outcome==='reproduced'?'The bug still shows, so the crossed-out actions were not needed.':'No bug this time. It is a random bug, so one miss proves nothing and it retries.'):s.outcome==='inconclusive'?'This cut removed something needed to get there, so it is undone.':'The bug has not shown with this cut. If every retry misses, the cut is undone.'];
+}
+function shop(s){
+  const n=Math.min(step,s.actions.length),L=run.screens[s.screens[n]],a=playing&&s.actions[n],hot=a?a.target:'';
+  const c=(t,cls='',txt=t)=>`<span class="ctl ${cls} ${t===hot?'hot':''}">${esc(txt)}</span>`;
+  const items=L.filter(l=>l.includes(' × ')||l==='Cart is empty'),code=L.find(l=>l.startsWith('Coupon code')).slice(12);
+  const msg=L.find(l=>/^(Coupon SAVE10|Invalid)/.test(l))||'',tot=L.find(l=>l.startsWith('Total ')).slice(6);
+  const bug=n===s.actions.length&&s.outcome==='reproduced',val=run.result.repro.check.value;
+  $('shop').innerHTML=`<div class="url">${esc(s.url.replace('https://',''))}</div><div class="in"><b class="t">Bench Shop</b>`+
+    (L.some(l=>l.startsWith('Something went'))?`<div class="err ${bug?'mark':''}">Something went wrong applying your coupon.</div>`:'')+
+    [['Mug','$12.00'],['T-shirt','$20.00'],['Sticker','$3.00']].map(([p,m])=>`<div class="ln"><span>${p} ${m}</span>${c(`Add ${p} to cart`)}</div>`).join('')+
+    `<div class="cart">${items.map(esc).join('<br>')}</div><div class="ln">${c('Coupon code','box'+(code?'':' none'),code||'Coupon code')}${c('Apply coupon')}</div><div class="ok">${esc(msg)}</div>`+
+    `<div class="ln tot"><span>Total</span><span class="${bug&&val?'mark':''}">${esc(tot)}</span></div></div>`;
+}
+function draw(){
+  const s=cur(),n=Math.min(step,s.actions.length),end=n===s.actions.length,[h,w]=words(s);
+  $('head').textContent=h;$('why').textContent=w;shop(s);
+  $('verdict').className=end?s.outcome:'';$('verdict').textContent=end?VER[s.outcome]:'Running…';
+  const base=s.phase==='attempt'?s.actions:full();let j=0;
+  $('acts').innerHTML=base.map(a=>{
+    if(j<s.actions.length&&same(a,s.actions[j])){const i=j++;return`<li class="${i<n?'did':i===n&&playing?'on':''}">${esc(say(a))}</li>`}
+    return`<li class="cut">${esc(say(a))}</li>`}).join('');
+  document.querySelectorAll('.bar').forEach((b,i)=>{b.classList.toggle('past',fresh||i<si);b.classList.toggle('now',i===si);if(i===si&&playing){const p=$('bars'),d=b.getBoundingClientRect(),r=p.getBoundingClientRect();if(d.right>r.right||d.left<r.left)p.scrollLeft+=d.left-r.left-60}});
+  $('play').textContent=playing?'Pause':fresh?'Play run':si===run.sessions.length-1&&end?'Play again':'Resume';
+}
+function tick(){
+  const s=cur(),ms=SPEED[speed];
+  if(step<s.actions.length){step++;draw();timer=setTimeout(tick,step===s.actions.length?ms*2.2:ms)}
+  else if(si<run.sessions.length-1){si++;step=0;draw();timer=setTimeout(tick,ms)}
+  else{playing=false;draw()}
+}
+function stop(){clearTimeout(timer);playing=false}
+function go(i){stop();fresh=false;si=Math.max(0,Math.min(run.sessions.length-1,i));step=99;draw()}
+function load(r){
+  stop();run=r;fresh=true;step=99;si=Math.max(0,r.sessions.findIndex(s=>s.outcome==='reproduced'));
+  const max=Math.max(...r.sessions.map(s=>s.actions.length));
+  $('bugs').innerHTML=RUNS.map((x,i)=>`<button id="bug-${x.bug}" data-i="${i}" aria-pressed="${x===r}">${NAMES[x.bug]}</button>`).join('');
+  $('bars').innerHTML=Object.keys(PH).map(p=>{const g=r.sessions.map((s,i)=>[s,i]).filter(([s])=>s.phase===p);
+    return g.length?`<div class="grp" style="--n:${g.length}"><div>${g.map(([s,i])=>`<button class="bar ${s.outcome}" data-s="${i}" style="--h:${s.actions.length/max*100}%" title="Session ${i+1}: ${s.actions.length} actions" aria-label="Session ${i+1}, ${PH[p]}, ${s.actions.length} actions, ${VER[s.outcome]}"><i></i></button>`).join('')}</div><span>${PH[p]}</span></div>`:''}).join('');
+  const q=r.result,t=q.repro.rate,kind=q.status==='confirmed'?'Confirmed':'Real, but intermittent';
+  $('res').innerHTML=`<h2>What the fixer gets</h2><p style="margin:10px 0 14px"><span class="big">${full().length} actions down to ${q.repro.actions.length}</span></p><p>${kind}: the bug showed in ${t.hits} of ${t.runs} replays of the short version. This took ${r.sessions.length} sessions.</p><ol>${q.repro.actions.map(a=>`<li>${esc(say(a))}</li>`).join('')}</ol>`;
+  $('rep').textContent=q.report.text.trim().replace(/^# /,'');
+  draw();
+}
+$('bugs').onclick=e=>{const b=e.target.closest('button');if(b)load(RUNS[b.dataset.i])};
+$('bars').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.s)};
+$('play').onclick=()=>{
+  if(playing){stop();draw();return}
+  if(fresh||(si===run.sessions.length-1&&step>=cur().actions.length)){si=0;step=0}
+  fresh=false;playing=true;draw();timer=setTimeout(tick,SPEED[speed]);
+};
+$('prev').onclick=()=>go(si-1);$('next').onclick=()=>go(si+1);
+const spd=()=>$('speeds').innerHTML=Object.keys(SPEED).map((k,i)=>`<button id="speed-${i}" aria-pressed="${k===speed}">${k}</button>`).join('');
+$('speeds').onclick=e=>{const b=e.target.closest('button');if(b){speed=b.textContent;spd()}};
+spd();load(RUNS[0]);
+}
+</script></body></html>
