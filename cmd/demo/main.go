@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/hanzelhira/BackTrack/internal/handoff"
 	"github.com/hanzelhira/BackTrack/internal/intake"
@@ -89,7 +90,7 @@ func play(bug string) (Run, error) {
 		return run, err
 	}
 	cfg.URL += "?bug=" + bug
-	cfg.Budget.Sessions, cfg.Budget.Parallel = sessions, 1 // one at a time, so sessions and log lines pair up
+	cfg.Budget.Sessions, cfg.Budget.Parallel = sessions, 1 // one at a time keeps the seeded race repeatable
 	report, err := intake.FromFiles(filepath.Join("bench", "reports", bug+"-clear.md"), "")
 	if err != nil {
 		return run, err
@@ -104,12 +105,15 @@ func play(bug string) (Run, error) {
 	}
 	defer os.RemoveAll(dir)
 
+	var mu sync.Mutex // a verdict can be logged after the next session has already opened
 	seen := map[string]int{}
-	shop := &fake.Shop{Script: script, OnScreen: func(_ int, url string, a *record.Action, lines []string) {
+	shop := &fake.Shop{Script: script, OnScreen: func(id int, url string, a *record.Action, lines []string) {
+		mu.Lock()
+		defer mu.Unlock()
 		if a == nil {
 			run.Sessions = append(run.Sessions, Session{URL: url})
 		}
-		s := &run.Sessions[len(run.Sessions)-1]
+		s := &run.Sessions[id-1]
 		if a != nil {
 			clean := *a
 			clean.ScreenHash = ""
@@ -124,6 +128,8 @@ func play(bug string) (Run, error) {
 	}}
 	phase, cut := "attempt", 0
 	logf := func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
 		switch {
 		case strings.HasPrefix(format, "confirming the"):
 			phase = "final"
@@ -135,7 +141,11 @@ func play(bug string) (Run, error) {
 			phase = "minimize"
 			cut++
 		case strings.HasPrefix(format, "  %s"): // a replay was judged
-			s := &run.Sessions[len(run.Sessions)-1]
+			var id int
+			if _, err := fmt.Sscanf(fmt.Sprint(args[1]), "fake://session/%d", &id); err != nil {
+				return // left without a verdict, which is reported below
+			}
+			s := &run.Sessions[id-1]
 			s.Phase, s.Outcome = phase, fmt.Sprint(args[0])
 			if phase == "minimize" {
 				s.Cut = cut
