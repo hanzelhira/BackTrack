@@ -22,8 +22,15 @@ type Pipeline struct {
 	Config       Config
 	Opener       session.Opener
 	Investigator models.Investigator
-	OutDir       string
+	OutDir       string // empty writes no files
 	Log          func(string, ...any)
+}
+
+func (p Pipeline) shots(dir ...string) string {
+	if p.OutDir == "" {
+		return ""
+	}
+	return filepath.Join(append([]string{p.OutDir}, dir...)...)
 }
 
 // Run always writes a handoff once it has a spec, including when the bug didn't reproduce or it was cut short.
@@ -49,7 +56,9 @@ func (p Pipeline) Run(ctx context.Context, report intake.Report) (res handoff.Re
 		if err != nil && res.Note == "" {
 			res.Note = "Stopped early: " + err.Error()
 		}
-		err = errors.Join(err, handoff.Write(p.OutDir, res))
+		if p.OutDir != "" {
+			err = errors.Join(err, handoff.Write(p.OutDir, res))
+		}
 	}()
 
 	res.Attempts, err = explore.Run(ctx, broker, p.Config.URL, res.Spec, check, b.Attempts, p.Log)
@@ -62,7 +71,7 @@ func (p Pipeline) Run(ctx context.Context, report intake.Report) (res handoff.Re
 		return res, nil
 	}
 
-	runner := &confirm.Runner{Broker: broker, URL: p.Config.URL, Check: check, Tolerance: b.HashTolerance, ShotDir: filepath.Join(p.OutDir, "runs"), Log: p.Log}
+	runner := &confirm.Runner{Broker: broker, URL: p.Config.URL, Check: check, Tolerance: b.HashTolerance, ShotDir: p.shots("runs"), Log: p.Log}
 	p.Log("confirming %d actions", len(trace))
 	status, runs, err := runner.Confirm(ctx, trace, b.ConfirmRuns, b.FlakyRuns)
 	res.Runs, res.Repro.Actions = runs, trace
@@ -94,7 +103,7 @@ func (p Pipeline) Run(ctx context.Context, report intake.Report) (res handoff.Re
 	runner.ShotDir = ""
 	short, minErr := runner.Minimize(ctx, trace, rate.Value())
 	if len(short) < len(trace) {
-		runner.ShotDir = filepath.Join(p.OutDir, "runs", "minimal")
+		runner.ShotDir = p.shots("runs", "minimal")
 		p.Log("confirming the %d-action version", len(short))
 		again, shortRuns, err := runner.Confirm(ctx, short, b.ConfirmRuns, b.FlakyRuns)
 		if err != nil {

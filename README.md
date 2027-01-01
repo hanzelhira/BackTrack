@@ -21,7 +21,7 @@ Needs Go 1.26.9+, a Revyl login (`revyl auth login` or `REVYL_API_KEY`), and for
 
 ```bash
 go test ./...                                                       # offline, free
-go run ./cmd/demo                                                   # offline: writes out/demo.html, open it to watch the simulated runs
+go run ./cmd/demo                                                   # offline: writes out/demo, open its index.html to watch the examples
 go run ./cmd/backtrack smoke --live                                 # 1 session
 go run ./cmd/backtrack replay bench/cases/total.json --live         # 5 sessions, no model key
 go run ./cmd/backtrack run --report bench/reports/total-clear.md \
