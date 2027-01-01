@@ -23,8 +23,12 @@ import (
 // Shop opens simulated sessions. The bug comes from the URL's ?bug=, as on the real page.
 type Shop struct {
 	Script [][]record.Action // what the "driver" does on its 1st, 2nd... Drive; the last one repeats
+	// Driver, if set, replaces Script: it gets the task and the text on screen, and returns what to do.
+	Driver func(ctx context.Context, task string, lines []string) ([]record.Action, error)
 	Rename map[string]string // old button label -> new label, to test divergence
 	Rand   func() float64    // for ?bug=race; defaults to a fixed seed
+	// OnScreen, if set, gets the text on screen when a session opens (nil action) and after each action.
+	OnScreen func(session int, url string, a *record.Action, lines []string)
 
 	mu             sync.Mutex
 	drives         int
@@ -45,12 +49,15 @@ func (s *Shop) Open(ctx context.Context, raw string) (session.Device, error) {
 		s.Rand = rand.New(rand.NewSource(1)).Float64
 	}
 	s.Opened++
-	return &device{shop: s, id: s.Opened, bug: u.Query().Get("bug"), cart: map[string]int{}}, nil
+	d := &device{shop: s, id: s.Opened, url: raw, bug: u.Query().Get("bug"), cart: map[string]int{}}
+	d.show(nil)
+	return d, nil
 }
 
 type device struct {
 	shop                 *Shop
 	id                   int
+	url                  string
 	bug                  string
 	cart                 map[string]int
 	coupon, msg          string
@@ -93,7 +100,7 @@ func (d *device) label(l string) string {
 func (d *device) lines() []string {
 	out := []string{"Bench Shop"}
 	if d.banner {
-		out = append(out, "Something went wrong applying your coupon.")
+		out = append(out, "[alert] Something went wrong applying your coupon.")
 	}
 	for _, p := range products {
 		out = append(out, fmt.Sprintf("%s $%.2f %s", p.name, float64(p.cents)/100, d.label("Add "+p.name+" to cart")))
@@ -138,7 +145,21 @@ func (d *device) find(target string) (string, error) {
 	return "", fmt.Errorf("%w: %q", session.ErrNotFound, target)
 }
 
+func (d *device) show(a *record.Action) {
+	if d.shop.OnScreen != nil {
+		d.shop.OnScreen(d.id, d.url, a, d.lines())
+	}
+}
+
 func (d *device) Do(ctx context.Context, a record.Action) error {
+	err := d.do(ctx, a)
+	if err == nil {
+		d.show(&a)
+	}
+	return err
+}
+
+func (d *device) do(ctx context.Context, a record.Action) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -190,16 +211,27 @@ func (d *device) Do(ctx context.Context, a record.Action) error {
 	return nil
 }
 
-func (d *device) Drive(ctx context.Context, task string) ([]record.Action, error) {
+func (d *device) plan(ctx context.Context, task string) ([]record.Action, error) {
+	if d.shop.Driver != nil {
+		return d.shop.Driver(ctx, task, d.lines())
+	}
 	d.shop.mu.Lock()
+	defer d.shop.mu.Unlock()
 	i := min(d.shop.drives, len(d.shop.Script)-1)
 	d.shop.drives++
-	d.shop.mu.Unlock()
 	if i < 0 {
 		return nil, errors.New("fake driver has no script")
 	}
+	return d.shop.Script[i], nil
+}
+
+func (d *device) Drive(ctx context.Context, task string) ([]record.Action, error) {
+	plan, err := d.plan(ctx, task)
+	if err != nil {
+		return nil, err
+	}
 	var out []record.Action
-	for _, a := range d.shop.Script[i] {
+	for _, a := range plan {
 		shot, err := d.Screenshot(ctx)
 		if err != nil {
 			return out, err

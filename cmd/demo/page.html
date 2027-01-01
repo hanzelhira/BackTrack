@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>BackTrack bug tester</title>
+<meta name="claude:search" content="Type a bug report about a small practice shop and watch BackTrack work on it: Claude reads the report and taps through the shop, then replays shrink the steps to the few that matter. Shows a shop screen, a list of actions, a bar for every test session and a final result. Also: bug repro tool, delta debugging visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--dim:light-dark(#5c5855,#b3a7a2);--line:light-dark(#d9d5d2,#3d3330);--soft:light-dark(#f4f1ef,#1f1714);--hit:light-dark(#e63a0c,#ff5a2e);--onhit:light-dark(#fff,#120d0b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:1160px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:22px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:36px}h2{font-size:25px}p{margin:0}
+small,.dim{font-size:14px;color:var(--dim)}
+button{font-family:inherit;font-size:15px;line-height:1.2;font-weight:600;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#play{background:var(--hit);color:var(--onhit);border-color:var(--hit);min-width:112px}
+#bars{display:flex;align-items:flex-end;gap:14px;margin-top:22px;overflow-x:auto;padding:4px 4px 6px}
+.grp{flex:var(--n) 1 0;min-width:max(calc(var(--n)*13px),62px)}
+.grp>div{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:2px solid var(--ink)}
+.grp>span{display:block;font-size:14px;padding-top:4px;white-space:nowrap}
+.bar{flex:1 1 0;max-width:34px;height:100%;min-height:0;padding:0;border:0;border-radius:0;display:flex;align-items:flex-end;opacity:.4}
+.bar i{display:block;width:100%;height:var(--h);border:2px solid var(--c);background:var(--f)}
+.reproduced{--c:var(--hit);--f:var(--hit)}.clean{--c:var(--ink);--f:var(--ink)}.inconclusive{--c:var(--dim);--f:transparent}
+.bar.past,.bar:hover{opacity:1}.bar.now{opacity:1;outline:3px solid var(--ink);outline-offset:1px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim);margin:6px 0 16px}
+.key i{display:inline-block;width:12px;height:12px;border:2px solid var(--c);background:var(--f);margin-right:6px;vertical-align:-1px}
+#stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:18px;align-items:start}
+#say{min-height:78px;margin-top:18px}#say p{max-width:68ch}
+#shop{background:#fff;color:#111;color-scheme:light;border:1px solid var(--line);border-radius:10px;overflow:hidden;font:15px/1.4 system-ui,sans-serif}
+#shop .url{background:#ebe7e4;color:#4a4643;font-size:13px;padding:7px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shop .in{padding:14px 18px 18px}#shop b.t{font-size:21px}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:7px 0}
+.ctl{border:1px solid #8a8582;border-radius:4px;padding:5px 9px;background:#f3f1ef;font-size:14px}
+.box{background:#fff;flex:1;min-height:33px}.box.none{color:#77716d}
+.hot{box-shadow:0 0 0 4px #111;background:#ffe08a!important}
+.err{background:#c62828;color:#fff;padding:8px 10px;border-radius:4px;margin:8px 0}
+.cart{min-height:44px;margin:8px 0;padding-top:6px;border-top:1px solid #ddd}.ok{color:#2e7d32;min-height:21px;font-size:14px}
+.tot{font-size:20px;font-weight:700}.mark{outline:3px solid #e63a0c;outline-offset:4px}
+#verdict{margin-top:12px;padding:12px 14px;border:2px solid var(--c,var(--line));background:var(--f,transparent);border-radius:6px;min-height:52px;font-weight:600}
+#verdict.reproduced{color:var(--onhit)}#verdict.clean{color:var(--bg)}
+ol{list-style:none;margin:10px 0 0;padding:0}
+#acts li{display:flex;gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)}
+#acts li::before{content:"";flex:none;width:10px;height:10px;margin-top:7px;border:2px solid var(--dim);border-radius:50%}
+#acts .did::before{background:var(--ink);border-color:var(--ink)}
+#acts .on{background:var(--soft);font-weight:600}#acts .on::before{background:var(--hit);border-color:var(--hit)}
+#acts .cut{color:var(--dim);text-decoration:line-through}#acts .cut::before{visibility:hidden}
+#out{background:var(--soft);margin-top:36px;padding:32px 0 40px}
+#out main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 40px}
+#res ol{list-style:decimal;padding-left:22px}#res li{padding:4px 0;font-size:18px}
+.big{font:800 52px/1 "Sofia Sans Condensed","Arial Narrow",sans-serif;color:var(--hit);display:block}
+@media(max-width:640px){#stage,#out main{grid-template-columns:minmax(0,1fr)}h1{font-size:32px}}
+
+textarea,select{width:100%;font-family:inherit;font-size:16px;line-height:1.5;color:var(--ink);background:var(--bg);border:1px solid var(--dim);border-radius:6px;padding:11px 12px}
+textarea{min-height:148px;resize:vertical;display:block}select{min-height:46px}
+label{font-weight:600;display:block;margin-bottom:6px}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px 40px;align-items:start}
+.lead{max-width:80ch;margin-top:8px}.fill{background:var(--soft);padding-block:26px}
+.hero{background:var(--hit);color:var(--onhit)}#run:disabled{opacity:.5;cursor:default}
+#status{min-height:26px;font-weight:600;margin-top:10px}#status.bad{color:var(--hit)}
+#who{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 32px;margin-top:14px}#who b{display:block}
+section h2{margin-bottom:8px}.sec{padding-block:30px 6px}#plan ol,#plan ul{padding-left:20px;margin:6px 0 0}#plan ol{list-style:decimal}
+@media(max-width:640px){.two,#who{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<section class="fill"><main>
+<h1>Give BackTrack a bug report</h1>
+<p class="lead">It tries to make the bug happen, repeats it to be sure, then finds the fewest steps that cause it.</p>
+<div class="two" style="margin-top:20px">
+<div><label for="report">Bug report</label><textarea id="report" maxlength="4000" spellcheck="true"></textarea>
+<div class="row" style="margin-top:10px" id="bugs" role="group" aria-label="Examples"></div></div>
+<div><label for="bug">What is broken in the shop</label><select id="bug">
+<option value="total">The coupon discount is taken off twice</option><option value="banner">A valid coupon shows an error banner</option><option value="race">The total sometimes ignores the coupon</option><option value="">Nothing, the shop works</option></select>
+<p class="dim" style="margin:8px 0 14px">Reports are tested on Bench Shop, a practice store that sells a Mug ($12), a T-shirt ($20) and a Sticker ($3), with one coupon, SAVE10. You choose which bug it has. Claude is not told your choice, so your report has to lead it there.</p>
+<button id="run" class="hero" disabled>Test this report</button><p id="status" role="status"></p></div>
+</div></main></section>
+<main>
+<section class="sec"><h2>Who does what</h2><div id="who"><p><b>The tester</b><span id="who-t"></span></p><p><b>The judge</b>A plain text search of the shop’s screen decides if the bug is there. The tester never grades itself.</p><p><b>BackTrack</b>Your Go code decides what to replay, which steps to cut and when the evidence is enough.</p></div></section>
+<section class="sec two" id="plan"></section>
+<section class="sec" id="watch"><h2>Watch the test</h2><p id="sum" class="dim"></p>
+<div id="bars" role="group" aria-label="Sessions"></div>
+<div class="key"><span>One bar is one fresh visit to the shop. A taller bar means more actions.</span><span class="reproduced"><i></i>Bug seen</span><span class="clean"><i></i>No bug</span><span class="inconclusive"><i></i>Didn’t get far enough</span></div>
+<div class="row"><button id="play">Play</button><button id="prev">Back</button><button id="next">Next visit</button><span class="row" id="speeds" role="group" aria-label="Speed"></span></div>
+<div id="say"><h2 id="head"></h2><p id="why"></p></div>
+<div id="stage"><div><div id="shop"></div><div id="verdict"></div></div><div><h2>What the tester does</h2><ol id="acts"></ol></div></div></section>
+</main>
+<section id="out"><main style="display:block"><div id="res"></div></main></section>
+<script src="wasm_exec.js"></script>
+<script>
+{
+const RUNS=/*RUNS*/[],CONFIG=/*CONFIG*/{};
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const NAMES={total:'Example: wrong total',banner:'Example: error banner',race:'Example: random bug'};
+const PH={attempt:'Try',confirm:'Repeat',control:'Compare',minimize:'Shorten',final:'Repeat'};
+const VER={reproduced:'Bug seen',clean:'No bug: the shop behaved',inconclusive:'Didn’t get far enough to tell'};
+const SPEED={'1×':620,'3×':210,'10×':60};
+let run=RUNS[0],si=1,step=99,playing=false,fresh=true,speed='3×',timer;
+const say=a=>a.kind==='type'?`Type “${a.text}” in ${a.target}`:a.kind==='swipe'?`Scroll ${a.direction==='up'?'down':a.direction}`:`Tap ${a.target}`;
+const same=(a,b)=>say(a)===say(b);
+const full=()=>acts(run.sessions.find(s=>s.phase==='confirm')||run.sessions.find(s=>s.outcome==='reproduced')||run.sessions[0]);
+const acts=s=>s?.actions||[];
+const cur=()=>run.sessions[si];
+
+function words(s){
+  const group=run.sessions.filter(x=>x.phase===s.phase),k=group.indexOf(s)+1,n=acts(s).length;
+  if(s.phase==='attempt')return[`Try ${k}`,s.outcome==='inconclusive'?'The tester follows the report but does not reach the screen where the bug could show.':s.outcome==='clean'?'The tester reaches the right screen, but the bug does not show this time.':'The tester follows the report and the bug shows. Every action is recorded.'];
+  if(s.phase==='confirm')return[`Repeat ${k} of ${group.length}`,k>5?'Five repeats were not enough to decide, so it keeps going.':'The recorded actions run again in a fresh shop, to check it was not a fluke.'];
+  if(s.phase==='control')return['Same actions in a working shop','If the judge saw the bug here too, its check would be wrong.'];
+  if(s.phase==='final')return[`Repeat ${k} of ${group.length}, short version`,`The ${n}-action version has to prove itself too.`];
+  const tries=group.filter(x=>x.cut===s.cut),t=tries.indexOf(s)+1,won=tries.some(x=>x.outcome==='reproduced');
+  return[`Try ${n} of ${full().length} actions${tries.length>1?`, run ${t} of ${tries.length}`:''}`,won?(s.outcome==='reproduced'?'The bug still shows, so the crossed-out actions were not needed.':'No bug this time. It is a random bug, so one miss proves nothing and it retries.'):s.outcome==='inconclusive'?'This cut removed something needed to get there, so it is undone.':'The bug has not shown with this cut. If every retry misses, the cut is undone.'];
+}
+function shop(s){
+  const n=Math.min(step,acts(s).length),L=run.screens[s.screens[n]],a=playing&&acts(s)[n],hot=a?a.target:'';
+  const c=(t,cls='',txt=t)=>`<span class="ctl ${cls} ${t===hot?'hot':''}">${esc(txt)}</span>`;
+  const items=L.filter(l=>l.includes(' × ')||l==='Cart is empty'),code=L.find(l=>l.startsWith('Coupon code')).slice(12);
+  const msg=L.find(l=>/^(Coupon SAVE10|Invalid)/.test(l))||'',tot=L.find(l=>l.startsWith('Total ')).slice(6);
+  const bug=n===acts(s).length&&s.outcome==='reproduced',val=(run.result.repro.check||{}).value;
+  $('shop').innerHTML=`<div class="url">${esc(s.url.replace('https://',''))}</div><div class="in"><b class="t">Bench Shop</b>`+
+    (L.some(l=>l.startsWith('[alert]'))?`<div class="err ${bug?'mark':''}">Something went wrong applying your coupon.</div>`:'')+
+    [['Mug','$12.00'],['T-shirt','$20.00'],['Sticker','$3.00']].map(([p,m])=>`<div class="ln"><span>${p} ${m}</span>${c(`Add ${p} to cart`)}</div>`).join('')+
+    `<div class="cart">${items.map(esc).join('<br>')}</div><div class="ln">${c('Coupon code','box'+(code?'':' none'),code||'Coupon code')}${c('Apply coupon')}</div><div class="ok">${esc(msg)}</div>`+
+    `<div class="ln tot"><span>Total</span><span class="${bug&&val?'mark':''}">${esc(tot)}</span></div></div>`;
+}
+function draw(){
+  const s=cur(),n=Math.min(step,acts(s).length),end=n===acts(s).length,[h,w]=words(s);
+  $('head').textContent=h;$('why').textContent=w;shop(s);
+  $('verdict').className=end?s.outcome:'';$('verdict').textContent=end?VER[s.outcome]:'Running…';
+  const base=s.phase==='attempt'?acts(s):full();let j=0;
+  $('acts').innerHTML=base.map(a=>{
+    if(j<acts(s).length&&same(a,acts(s)[j])){const i=j++;return`<li class="${i<n?'did':i===n&&playing?'on':''}">${esc(say(a))}</li>`}
+    return`<li class="cut">${esc(say(a))}</li>`}).join('');
+  document.querySelectorAll('.bar').forEach((b,i)=>{b.classList.toggle('past',fresh||i<si);b.classList.toggle('now',i===si);if(i===si&&playing){const p=$('bars'),d=b.getBoundingClientRect(),r=p.getBoundingClientRect();if(d.right>r.right||d.left<r.left)p.scrollLeft+=d.left-r.left-60}});
+  $('play').textContent=playing?'Pause':fresh?'Play':si===run.sessions.length-1&&end?'Play again':'Resume';
+}
+function tick(){
+  const s=cur(),ms=SPEED[speed];
+  if(step<acts(s).length){step++;draw();timer=setTimeout(tick,step===acts(s).length?ms*2.2:ms)}
+  else if(si<run.sessions.length-1){si++;step=0;draw();timer=setTimeout(tick,ms)}
+  else{playing=false;draw()}
+}
+function stop(){clearTimeout(timer);playing=false}
+function go(i){stop();fresh=false;si=Math.max(0,Math.min(run.sessions.length-1,i));step=99;draw()}
+function load(r,mine){
+  stop();run=r;fresh=true;step=99;r.sessions=r.sessions||[];si=Math.max(0,r.sessions.findIndex(s=>s.outcome==='reproduced'));
+  r.sessions.forEach(s=>{s.phase=s.phase||'attempt';s.outcome=s.outcome||'inconclusive'});
+  const q=r.result,sp=q.spec,ck=q.repro.check||{},has=r.sessions.length>0;
+  $('who-t').textContent=mine?'Claude read your report, wrote the check for the bug and chose what to tap.':'In this recorded example it is a script that makes a few mistakes on purpose. With your own report, it is Claude.';
+  $('plan').innerHTML=`<div><h2>${mine?'What Claude understood':'What the report says to do'}</h2><p>${esc(sp.summary)}</p><ol>${(sp.steps||[]).map(x=>`<li>${esc(x.text)}</li>`).join('')}</ol>${(sp.dropped||[]).map(x=>`<p class="dim">Left out: ${esc(x)}</p>`).join('')}</div>`+
+    (ck.primary?`<div><h2>How the judge decides</h2><ul><li>Far enough to tell: ${esc(ck.reached)}</li><li>Bug: ${esc(ck.primary)}</li><li>Working: ${esc(ck.counter)}</li></ul></div>`:'');
+  $('watch').hidden=!has;
+  const t=q.repro.rate,ok=q.status!=='not_reproduced',k=ok?q.repro.actions.length:0;
+  if(ok)$('res').innerHTML=`<div class="two"><div><h2>Result</h2><span class="big">${q.status==='confirmed'?'Bug confirmed':'Real, but random'}</span><p style="margin-top:12px">The bug showed in ${t.hits} of ${t.runs} repeats${full().length>k?' of the short version':''}. It took ${r.sessions.length} visits to the shop.</p>${q.note?`<p class="dim">${esc(q.note)}</p>`:''}</div><div><h2>${full().length>k?`${full().length} actions cut down to ${k}`:k===1?'The 1 action that causes it':`The ${k} actions that cause it`}</h2><ol>${q.repro.actions.map(a=>`<li>${esc(say(a))}</li>`).join('')}</ol></div></div>`;
+  else $('res').innerHTML=`<h2>Result</h2><span class="big">Bug not found</span><p style="margin-top:12px;max-width:68ch">${esc(r.error?plain(r.error):q.note||'')} ${has?'Either the shop does not have this bug, or the report needs more detail, such as the amounts you saw.':''}</p>`;
+  if(!has)return;
+  const max=Math.max(1,...r.sessions.map(s=>acts(s).length));
+  $('sum').textContent=mine?'Your report, on the simulated shop.':'A recorded example, on the simulated shop.';
+  const groups=[];r.sessions.forEach((s,i)=>{const g=groups.at(-1);g&&g.p===s.phase?g.x.push([s,i]):groups.push({p:s.phase,x:[[s,i]]})});
+  $('bars').innerHTML=groups.map(({p,x})=>`<div class="grp" style="--n:${x.length}"><div>${x.map(([s,i])=>`<button class="bar ${esc(s.outcome)}" data-s="${i}" style="--h:${Math.max(4,acts(s).length/max*100)}%" title="Visit ${i+1}: ${acts(s).length} actions" aria-label="Visit ${i+1}, ${PH[p]}, ${acts(s).length} actions, ${VER[s.outcome]}"><i></i></button>`).join('')}</div><span>${PH[p]}</span></div>`).join('');
+  draw();
+}
+const plain=e=>/no usable steps/.test(e)?'The report has no steps that fit this shop. Reports have to be about its products, cart, coupon or checkout.':/too loose/.test(e)?'The check for this bug also fires when the shop is working, so the result could not be trusted.':/allowed forms/.test(e)?'Claude could not turn this bug into something the judge can look for on screen.':/budget/.test(e)?'It used all its visits before it could decide.':e;
+const pick=i=>{const r=RUNS[i];[...$('bugs').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));if(r){$('report').value=r.result.report.text.trim().replace(/^# /,'');$('bug').value=r.bug;note('');load(r)}};
+const note=(t,bad)=>{$('status').textContent=t;$('status').className=bad?'bad':''};
+$('bugs').innerHTML=RUNS.map((x,i)=>`<button id="bug-${x.bug}" data-i="${i}">${NAMES[x.bug]}</button>`).join('');
+$('bugs').onclick=e=>{const b=e.target.closest('button');if(b&&!busy)pick(+b.dataset.i)};
+$('report').oninput=$('bug').onchange=()=>pick(-1);
+
+// Your own report: BackTrack's Go code runs here, in the browser, and asks Claude through the page.
+let sample=null,engine,busy=false;
+const STAGE={read:'Claude is reading the report…',check:'Claude is working out how to recognise the bug…',drive:'Claude is choosing what to tap…'};
+const FAIL={not_granted:'Claude was not allowed to run on this page. Reload and allow it to test a report.',rate_limited:'Claude is at its usage limit right now. Try again later.',session_expired:'Sign in to Claude again, then retry.',refused:'Claude declined this report. Try rewording it.',invalid_json:'Claude’s answer could not be read. Try again.',sampling_disabled:'Claude is not available for this account.'};
+function boot(){
+  return engine??=(async()=>{
+    const go=new Go(),res=await fetch('backtrack.wasm');
+    if(!res.ok)throw new Error('The test engine did not load ('+res.status+').');
+    const {instance}=await WebAssembly.instantiate(await res.arrayBuffer(),go.importObject);
+    go.run(instance);return self.backtrack;
+  })().catch(e=>{engine=null;throw e});
+}
+$('run').onclick=async()=>{
+  const text=$('report').value.trim();if(!text){note('Write a report first.',true);return}
+  let failed='';busy=true;stop();$('run').disabled=true;note('Starting…');
+  try{
+    const bt=await boot();
+    const ask=async(stage,prompt)=>{note(STAGE[stage]);try{const v=await sample.json(prompt);note('Testing…');return JSON.stringify(v)}catch(e){failed=FAIL[e.code]||'Claude could not answer. Try again in a moment.';throw e.code||'failed'}};
+    const r=JSON.parse(await bt(JSON.stringify(CONFIG),text,$('bug').value,ask));
+    if(failed){note(failed,true);return}
+    load(r,true);note(r.result.status==='not_reproduced'?'Done: bug not found. The reason is at the bottom.':'Done. Scroll down to watch it.');
+    if(r.sessions.length){$('play').click();$('watch').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+  }catch(e){note(failed||'The test stopped: '+(e.message||e),true)}
+  finally{busy=false;$('run').disabled=false}
+};
+(async()=>{sample=await self.claude?.use?.('sample').catch(()=>null);if(sample)$('run').disabled=false;else note('Testing your own report needs this page open on claude.ai. The examples work anywhere.')})();
+const hot=self.claude?.hot;hot?.snapshot?.(()=>({text:$('report').value,bug:$('bug').value}));
+$('bars').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.s)};
+$('play').onclick=()=>{
+  if(playing){stop();draw();return}
+  if(fresh||(si===run.sessions.length-1&&step>=cur().actions.length)){si=0;step=0}
+  fresh=false;playing=true;draw();timer=setTimeout(tick,SPEED[speed]);
+};
+$('prev').onclick=()=>go(si-1);$('next').onclick=()=>go(si+1);
+const spd=()=>$('speeds').innerHTML=Object.keys(SPEED).map((k,i)=>`<button id="speed-${i}" aria-pressed="${k===speed}">${k}</button>`).join('');
+$('speeds').onclick=e=>{const b=e.target.closest('button');if(b){speed=b.textContent;spd()}};
+spd();pick(0);
+hot?.ready?.(d=>{if(d?.text&&d.text!==$('report').value){$('report').value=d.text;$('bug').value=d.bug;pick(-1)}});
+}
+</script></body></html>
